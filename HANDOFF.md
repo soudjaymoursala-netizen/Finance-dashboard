@@ -1,6 +1,6 @@
 # Rapport de passation — Finance Dashboard
 
-> Rédigé par une session Claude Code (remote) pour permettre à une session Claude Code locale de reprendre le travail avec tout le contexte nécessaire. Dernière mise à jour : 2026-11-08.
+> Rédigé par une session Claude Code (remote) pour permettre à une session Claude Code locale de reprendre le travail avec tout le contexte nécessaire. Dernière mise à jour : 2026-12-24.
 
 ## 1. Vue d'ensemble du projet
 
@@ -70,8 +70,19 @@ Dashboard financier personnel, **site statique vanilla JS** (pas de build, pas d
 
 - Worker Cloudflare redéployé avec `"DEPENSES"` dans `ALLOWED_KEYS`, secret `SHEET_DEPENSES` ajouté (URL d'export CSV de `API_DEPENSES_CATEGORIES`, gid 2022810572) : `/api/DEPENSES` répond 200, l'onglet "Dépenses" du module Budget s'affiche.
 - `/api/CTO_HISTORIQUE` et `/api/PEA_HISTORIQUE` répondaient déjà 200 (le code déployé avait déjà la regex `[A-Z_]+`). Le Worker en ligne diffère légèrement du `worker.js` du dépôt (en-tête de commentaires) : si tu le redéploies, modifie la ligne `ALLOWED_KEYS` plutôt que de tout remplacer.
-- `API_EVOLUTION` a maintenant la colonne E `APPORTS` (`=B2` … `=B14`) : l'historique de la colonne PATRIMOINE est un cumul d'apports (variation mensuelle = EPARGNE + INVESTISSEMENT de `API_BUDGET_MENSUEL`, vérifié), donc apports = patrimoine pour l'historique ; le "gain de marché" vient du dernier point, remplacé par la valeur en direct. **Chaque nouveau mois : étendre la formule `=B…` de la colonne E.**
+- `API_EVOLUTION` a maintenant la colonne E `APPORTS` (`=B2` … `=B14`) : l'historique de la colonne PATRIMOINE est un cumul d'apports (variation mensuelle = EPARGNE + INVESTISSEMENT de `API_BUDGET_MENSUEL`, vérifié), donc apports = patrimoine pour l'historique ; le "gain de marché" vient du dernier point, remplacé par la valeur en direct. Depuis le 2026-12-24, ces lignes sont alimentées automatiquement (voir ci-dessous), il n'y a plus rien à étendre chaque mois.
 - Les colonnes C et D d'`API_EVOLUTION` (PEA, CTO) sont vides : le dashboard lit les cellules vides comme `null` (pas 0), sinon de fausses sparklines à zéro apparaissent.
+
+### ✅ Passage de 2026 à 2027 (2026-12-24)
+
+- `📊 Analyse & KPI` et les onglets `API_*` ne lisent plus `📅 Budget 2026` directement, mais deux onglets masqués, 100 % formules :
+  - `_Budget actif` reprend les mêmes lignes que `📅 Budget 2026`, et bascule seul sur `📅 Budget 2027` au 1er janvier 2027 (`B4` = année active). En 2027, seuls les mois commencés comptent : une épargne saisie à l'avance n'est pas ajoutée avant son mois. `B3` est une date de test, à laisser vide.
+  - `_Historique mensuel` contient les mois de `Dec_25` à `Dec_27`. `API_EVOLUTION` et `API_BUDGET_MENSUEL` n'en affichent que les mois commencés (`FILTER`), ne rien saisir dans leurs colonnes.
+- `patrimoine_annuel` (projection FIRE) couvre les 12 derniers mois glissants, sinon la projection serait faussée en début d'année.
+- `📊 Analyse 2026 (archive)` (masqué) garde l'analyse de 2026. Les anciennes formules des onglets `API_*` sont dans les onglets `_sauvegarde … (24-12)`.
+- La Sheet est au fuseau Europe/Paris et se recalcule toutes les heures.
+- **Pour 2028** : ajouter l'année dans `_Budget actif` et `_Historique mensuel`. `📅 Budget 2027` a deux lignes de plus que 2026 : repérer par libellé, pas par numéro.
+- `epargne_livret_yuh` est déjà en EUR dans `API_BUDGET` : ne pas le reconvertir côté dashboard.
 
 ## 3. Architecture des données
 
@@ -101,13 +112,13 @@ Fichier `Suivie Budget_Personnel` (retrouver son ID via une recherche Drive par 
 |---|---|
 | `Sommaire` | Navigation interne à la Sheet |
 | `📆 [Mois] 2026` (un par mois, Mars→Novembre 2026) | Saisie détaillée des dépenses fixes/variables, France + Suisse, par catégorie. Présentation riche (émojis, cellules fusionnées, 2 devises) — **ne jamais parser ça directement en CSV côté dashboard**, trop fragile. |
-| `📅 Budget 2026` | Vue annuelle consolidée, alimente `📊 Analyse & KPI` |
-| `📊 Analyse & KPI` | **Tableau de bord automatique**, 100% formules, aucune saisie. Contient : chiffres clés, suivi mensuel, répartition par catégorie (lignes 35-44), simulation "réduction de 10%" avec conseils (lignes 67-71), projections d'objectifs avec délai estimé (lignes 75-79), règle 50/30/20. **C'est la source de vérité pour tous les insights "Dépenses".** |
+| `📅 Budget 2026` | Vue annuelle consolidée, alimente `📊 Analyse & KPI` via `_Budget actif` (idem `📅 Budget 2027`) |
+| `📊 Analyse & KPI` | **Tableau de bord automatique**, 100% formules, aucune saisie. Contient : chiffres clés, suivi mensuel, répartition par catégorie (lignes 35-44), simulation "réduction de 10%" avec conseils (lignes 68-72), projections d'objectifs avec délai estimé (lignes 76-80), règle 50/30/20. **C'est la source de vérité pour tous les insights "Dépenses".** |
 | `API_BUDGET` | KPI clé/valeur (cash, revenus/dépenses/épargne annuels...) — alimente `BUDGET.csv` |
 | `API_EVOLUTION` | Historique mensuel du patrimoine total — alimente `EVOLUTION.csv` |
-| `API_BUDGET_MENSUEL` | MOIS/REVENUS/DEPENSES/EPARGNE/INVESTISSEMENT par mois — alimente le "Suivi mensuel". **Maintenu à la main** (une ligne par mois ajoutée manuellement, `nov_26`/`Dec_26` existent en stub vide) |
+| `API_BUDGET_MENSUEL` | MOIS/REVENUS/DEPENSES/EPARGNE/INVESTISSEMENT par mois — alimente le "Suivi mensuel". Automatique depuis le 2026-12-24 (`_Historique mensuel`) |
 | `API_OBJECTIF` | OBJECTIF/CIBLE/ACTUEL (appartement, voiture, vacances, fonds_urgence, patrimoine_total, + les 4 `*_annuel`) |
-| `API_DEPENSES_CATEGORIES` | **Nouveau, créé récemment**. Colonnes `TYPE,NOM,VALEUR_PRINCIPALE,VALEUR_SECONDAIRE,DETAIL`. `TYPE="categorie"` (10 lignes, référence `📊 Analyse & KPI!C35:E44` + conseils `G67/G68/G69/G70/G71`), `TYPE="challenge"` (5 lignes, référence `📊 Analyse & KPI!E75:G79` + `H75:H79`). **Toutes les valeurs sont des formules `='📊 Analyse & KPI'!XXX`, pas de valeurs en dur** — si la mise en page de l'onglet Analyse & KPI change, ces formules cassent (voir section 5). |
+| `API_DEPENSES_CATEGORIES` | **Nouveau, créé récemment**. Colonnes `TYPE,NOM,VALEUR_PRINCIPALE,VALEUR_SECONDAIRE,DETAIL`. `TYPE="categorie"` (10 lignes, référence `📊 Analyse & KPI!C35:E44` + conseils `G68/G69/G70/G71/G72`), `TYPE="challenge"` (5 lignes, référence `📊 Analyse & KPI!E76:G80` + `H76:H80`). **Toutes les valeurs sont des formules `='📊 Analyse & KPI'!XXX`, pas de valeurs en dur** — si la mise en page de l'onglet Analyse & KPI change, ces formules cassent (voir section 5). |
 | `Explication tag` | Vide/notes |
 
 Sheets séparées (pas dans ce fichier) référencées par le dashboard : PEA, CTO, et leurs onglets historique (`API_PEA_Historique`, `API_CTO_Historique`) — contiennent les positions individuelles (ticker, date, prix, quantité, gain, perf), 10 colonnes, utilisées par `js/historiqueAchats.js`.
@@ -138,9 +149,9 @@ De même, `.chart-small`/`.chart-mini` doivent être déclarées **après** la r
 
 ## 5. Risques / dette technique connus
 
-1. **`API_DEPENSES_CATEGORIES` référence des cellules fixes** de `📊 Analyse & KPI` (ex: `C35`, `G67`). Si l'utilisateur réorganise cet onglet (ajoute/supprime une ligne dans la répartition par catégorie ou les simulations), **les formules se décaleront silencieusement** et pointeront vers les mauvaises cellules. Pas de garde-fou côté Sheet ni côté dashboard pour détecter ça — à surveiller si l'utilisateur modifie sa Sheet.
+1. **`API_DEPENSES_CATEGORIES` référence des cellules fixes** de `📊 Analyse & KPI` (ex: `C35`, `G68`). Si l'utilisateur réorganise cet onglet (ajoute/supprime une ligne dans la répartition par catégorie ou les simulations), **les formules se décaleront silencieusement** et pointeront vers les mauvaises cellules. Pas de garde-fou côté Sheet ni côté dashboard pour détecter ça — à surveiller si l'utilisateur modifie sa Sheet.
 2. **Onglet mensuel `📆 Novembre 2026` a un titre resté sur "JUILLET 2026"** (cellule A1, copier-coller non mis à jour) — pas un bug dashboard, mais à signaler à l'utilisateur s'il le remarque.
-3. **`API_BUDGET_MENSUEL` est maintenu à la main** (pas de formule automatique détectée qui ajoute le mois courant) — les lignes `nov_26`/`Dec_26` existent mais vides. L'onglet "Mensuel" du dashboard restera vide pour ces mois tant que l'utilisateur (ou quelqu'un) n'y colle pas les valeurs.
+3. **`API_BUDGET_MENSUEL` maintenu à la main** → **traité** le 2026-12-24 : les mois s'ajoutent seuls depuis `_Historique mensuel`.
 4. **`js/investissementInsights.js` compare gain/perte "depuis l'achat", pas "ce mois-ci"** → **traité** : voir C.9 (sélecteur de période + colonnes K/L des onglets historique) — volontairement, car `historiqueComptesGroupes` ne contient pas d'historique de valeur par titre dans le temps, seulement un total cumulé. Si l'utilisateur redemande un vrai "ce mois-ci", il faudrait soit un nouvel onglet Sheet avec un snapshot mensuel par position, soit l'accepter comme limitation.
 5. **Pas de build/versioning automatique** : chaque fichier CSS/JS modifié doit avoir son `?v=N` bumpé à la main dans `index.html` (cache-busting GitHub Pages). Grep `\.js?v=\|\.css?v=` dans `index.html` pour voir l'état actuel.
 
