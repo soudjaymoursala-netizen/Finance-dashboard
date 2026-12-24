@@ -638,11 +638,15 @@ function applyPatrimoinePeriod(periode) {
     let startIndex = 0;
     if (periode === "YTD") {
         const anneeActuelle = new Date().getFullYear();
-        const idx = labels.findIndex((lbl) => {
-            const d = parseLabelDate(lbl);
-            return d && d.getFullYear() === anneeActuelle;
+        // Depart = dernier point de l'annee precedente (ex: "Dec_26"), qui
+        // sert de reference pour mesurer l'evolution depuis le 1er janvier.
+        const idx = labels.findIndex((lbl, i) => {
+            const n = normaliserLabelContexte(labels, i);
+            return n && n.annee === anneeActuelle;
         });
-        startIndex = idx >= 0 ? idx : 0;
+        // Aucun point de l'annee en cours : on garde les deux derniers
+        // points plutot que de repartir de tout l'historique.
+        startIndex = Math.max(0, idx >= 0 ? idx - 1 : labels.length - 2);
     } else if (PATRIMOINE_PERIODES_POINTS[periode]) {
         startIndex = Math.max(0, labels.length - PATRIMOINE_PERIODES_POINTS[periode]);
     }
